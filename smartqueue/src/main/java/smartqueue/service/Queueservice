@@ -1,0 +1,207 @@
+package com.waitless.smartqueue.service;
+
+import com.waitless.smartqueue.dto.QueueStatusResponse;
+import com.waitless.smartqueue.model.Queue;
+import com.waitless.smartqueue.repository.QueueRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * SERVICE LAYER = BUSINESS LOGIC
+ * 
+ * This is the BRAIN of the application.
+ * All the smart logic lives here:
+ *   - How queue numbers are generated
+ *   - How wait time is calculated
+ *   - How the queue is processed
+ * 
+ * Controller → calls → Service → calls → Repository → Database
+ */
+@Service
+public class QueueService {
+
+    @Autowired
+    private QueueRepository queueRepository;
+
+    // Average minutes per person (used for wait time calculation)
+    private static final int MINUTES_PER_PERSON = 5;
+
+    // ===================================================
+    // 1. JOIN QUEUE
+    // ===================================================
+    /**
+     * User joins the queue.
+     * 
+     * Logic:
+     *   → Find the highest queue number in database
+     *   → Add +1 to get next number
+     *   → Save user with that number
+     *   → Return saved user
+     */
+    public Queue joinQueue(String name, String phone, String priority) {
+
+        // Step 1: Find the last queue number
+        Optional<Queue> lastQueue = queueRepository.findTopByOrderByQueueNumberDesc();
+        int nextNumber = lastQueue.map(q -> q.getQueueNumber() + 1).orElse(1);
+        // If no one in queue → start from 1
+        // If last number was 5 → next is 6
+
+        // Step 2: Create new queue entry
+        Queue newEntry = new Queue(name, phone, priority);
+        newEntry.setQueueNumber(nextNumber);
+
+        // Step 3: Save to database and return
+        Queue saved = queueRepository.save(newEntry);
+
+        System.out.println("New person joined: " + name + " | Queue #" + nextNumber);
+        return saved;
+    }
+
+    // ===================================================
+    // 2. GET ALL QUEUE (sorted by queue number)
+    // ===================================================
+    /**
+     * Returns everyone in queue, sorted by their number.
+     * Admin sees this on dashboard.
+     */
+    public List<Queue> getAllQueue() {
+        return queueRepository.findAllByOrderByQueueNumberAsc();
+    }
+
+    // ===================================================
+    // 3. GET WAITING QUEUE ONLY
+    // ===================================================
+    public List<Queue> getWaitingQueue() {
+        return queueRepository.findByStatus("waiting");
+    }
+
+    // ===================================================
+    // 4. GET STATUS OF ONE PERSON
+    // ===================================================
+    /**
+     * User checks their own status using their ID.
+     * 
+     * Logic:
+     *   → Find person by ID
+     *   → Count how many "waiting" people have smaller queue number
+     *   → That count = people ahead of them
+     *   → estimated wait = peopleAhead × 5 minutes
+     */
+    public QueueStatusResponse getStatus(Long id) {
+
+        // Find person in database
+        Queue person = queueRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Queue entry not found with ID: " + id));
+
+        // Count people ahead of them (only waiting people)
+        int peopleAhead = queueRepository.countPeopleAheadOf(person.getQueueNumber());
+
+        // Calculate estimated wait time
+        int estimatedWait = peopleAhead * MINUTES_PER_PERSON;
+
+        // Create friendly message
+        String message;
+        if ("completed".equals(person.getStatus())) {
+            message = "Your service is complete. Thank you!";
+        } else if ("processing".equals(person.getStatus())) {
+            message = "You are currently being served. Please proceed!";
+        } else if (peopleAhead == 0) {
+            message = "You are next! Please be ready.";
+        } else {
+            message = "Please wait. " + peopleAhead + " people ahead of you.";
+        }
+
+        return new QueueStatusResponse(
+            person.getId(),
+            person.getName(),
+            person.getQueueNumber(),
+            person.getStatus(),
+            person.getPriority(),
+            peopleAhead,
+            estimatedWait,
+            message
+        );
+    }
+
+    // ===================================================
+    // 5. PROCESS NEXT PERSON
+    // ===================================================
+    /**
+     * Admin clicks "Process Next" button.
+     * 
+     * Logic:
+     *   → Find the FIRST person with status = "waiting"
+     *   → Change their status to "processing"
+     *   → Save and return
+     */
+    public Queue processNext() {
+
+        // Find the first waiting person (lowest queue number)
+        Queue nextPerson = queueRepository.findFirstByStatusOrderByQueueNumberAsc("waiting")
+                .orElseThrow(() -> new RuntimeException("No one is waiting in the queue!"));
+
+        // Change status to processing
+        nextPerson.setStatus("processing");
+
+        Queue updated = queueRepository.save(nextPerson);
+        System.out.println("Now processing: " + updated.getName() + " | Queue #" + updated.getQueueNumber());
+        return updated;
+    }
+
+    // ===================================================
+    // 6. COMPLETE A QUEUE ENTRY
+    // ===================================================
+    /**
+     * Admin marks a person as "completed" (service done).
+     */
+    public Queue completeQueue(Long id) {
+
+        Queue person = queueRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Queue entry not found with ID: " + id));
+
+        person.setStatus("completed");
+
+        Queue updated = queueRepository.save(person);
+        System.out.println("Completed service for: " + updated.getName());
+        return updated;
+    }
+
+    // ===================================================
+    // 7. REMOVE A PERSON FROM QUEUE
+    // ===================================================
+    public void removeFromQueue(Long id) {
+        if (!queueRepository.existsById(id)) {
+            throw new RuntimeException("Queue entry not found with ID: " + id);
+        }
+        queueRepository.deleteById(id);
+        System.out.println("Removed entry with ID: " + id);
+    }
+
+    // ===================================================
+    // 8. CLEAR ENTIRE QUEUE
+    // ===================================================
+    public void clearQueue() {
+        queueRepository.deleteAll();
+        System.out.println("Queue cleared by admin.");
+    }
+
+    // ===================================================
+    // 9. GET QUEUE STATS (for dashboard)
+    // ===================================================
+    public java.util.Map<String, Long> getStats() {
+        long totalWaiting = queueRepository.findByStatus("waiting").size();
+        long totalProcessing = queueRepository.findByStatus("processing").size();
+        long totalCompleted = queueRepository.findByStatus("completed").size();
+        long totalAll = queueRepository.count();
+
+        return java.util.Map.of(
+            "waiting", totalWaiting,
+            "processing", totalProcessing,
+            "completed", totalCompleted,
+            "total", totalAll
+        );
+    }
+}

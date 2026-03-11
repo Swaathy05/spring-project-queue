@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - WaitLess SmartQueue</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f5f6fa;
+            min-height: 100vh;
+        }
+
+        header {
+            background: linear-gradient(135deg, #2d3436, #636e72);
+            color: white;
+            padding: 15px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        header h1 { font-size: 1.3rem; }
+        header a { color: white; text-decoration: none; font-size: 0.9rem; }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            padding: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+        }
+
+        .stat-number { font-size: 2.5rem; font-weight: bold; }
+        .stat-label  { color: #666; font-size: 0.85rem; margin-top: 5px; }
+
+        .stat-card.waiting    .stat-number { color: #e67e22; }
+        .stat-card.processing .stat-number { color: #3498db; }
+        .stat-card.completed  .stat-number { color: #27ae60; }
+        .stat-card.total      .stat-number { color: #8e44ad; }
+
+        .controls {
+            padding: 0 20px 15px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9rem;
+            transition: opacity 0.2s;
+        }
+
+        .btn:hover { opacity: 0.85; }
+
+        .btn-process { background: #3498db; color: white; }
+        .btn-refresh { background: #27ae60; color: white; }
+        .btn-clear   { background: #e74c3c; color: white; }
+
+        .queue-section {
+            padding: 0 20px 20px;
+        }
+
+        .queue-section h2 {
+            color: #333;
+            margin-bottom: 12px;
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+        }
+
+        th {
+            background: #2d3436;
+            color: white;
+            padding: 12px 15px;
+            text-align: left;
+            font-size: 0.85rem;
+        }
+
+        td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 0.9rem;
+        }
+
+        tr:last-child td { border-bottom: none; }
+        tr:hover { background: #f8f9fa; }
+
+        .status-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+
+        .status-waiting    { background: #fff3cd; color: #856404; }
+        .status-processing { background: #cce5ff; color: #004085; }
+        .status-completed  { background: #d4edda; color: #155724; }
+
+        .action-btn {
+            padding: 5px 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: bold;
+            margin-right: 5px;
+        }
+
+        .btn-complete { background: #27ae60; color: white; }
+        .btn-remove   { background: #e74c3c; color: white; }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+            background: white;
+            border-radius: 12px;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #2d3436;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            display: none;
+            z-index: 1000;
+        }
+
+        @media (max-width: 600px) {
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🛠️ WaitLess Admin Dashboard</h1>
+    <a href="index.html">← Back to User Page</a>
+</header>
+
+<!-- STATS -->
+<div class="stats-row">
+    <div class="stat-card waiting">
+        <div class="stat-number" id="statWaiting">0</div>
+        <div class="stat-label">Waiting</div>
+    </div>
+    <div class="stat-card processing">
+        <div class="stat-number" id="statProcessing">0</div>
+        <div class="stat-label">Processing</div>
+    </div>
+    <div class="stat-card completed">
+        <div class="stat-number" id="statCompleted">0</div>
+        <div class="stat-label">Completed</div>
+    </div>
+    <div class="stat-card total">
+        <div class="stat-number" id="statTotal">0</div>
+        <div class="stat-label">Total Today</div>
+    </div>
+</div>
+
+<!-- ACTION BUTTONS -->
+<div class="controls">
+    <button class="btn btn-process" onclick="processNext()">▶️ Process Next Person</button>
+    <button class="btn btn-refresh" onclick="loadAll()">🔄 Refresh</button>
+    <button class="btn btn-clear" onclick="clearQueue()">🗑️ Clear All Queue</button>
+</div>
+
+<!-- QUEUE TABLE -->
+<div class="queue-section">
+    <h2>📋 Current Queue</h2>
+    <div id="queueContainer">
+        <div class="empty-state">Loading queue...</div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    const API = '/api/queue';
+
+    // Load everything on page load
+    window.onload = function() {
+        loadAll();
+        // Auto-refresh every 10 seconds
+        setInterval(loadAll, 10000);
+    };
+
+    // ==============================
+    // LOAD ALL DATA
+    // ==============================
+    async function loadAll() {
+        await loadStats();
+        await loadQueue();
+    }
+
+    // ==============================
+    // LOAD STATS
+    // ==============================
+    async function loadStats() {
+        try {
+            const res = await fetch(`${API}/stats`);
+            const data = await res.json();
+            document.getElementById('statWaiting').textContent   = data.waiting   || 0;
+            document.getElementById('statProcessing').textContent = data.processing || 0;
+            document.getElementById('statCompleted').textContent  = data.completed  || 0;
+            document.getElementById('statTotal').textContent      = data.total      || 0;
+        } catch (err) {
+            console.error('Stats load failed', err);
+        }
+    }
+
+    // ==============================
+    // LOAD QUEUE TABLE
+    // ==============================
+    async function loadQueue() {
+        try {
+            const res = await fetch(API);
+            const queue = await res.json();
+
+            const container = document.getElementById('queueContainer');
+
+            if (queue.length === 0) {
+                container.innerHTML = '<div class="empty-state">🎉 Queue is empty! No one waiting.</div>';
+                return;
+            }
+
+            let rows = queue.map(person => `
+                <tr>
+                    <td>#${person.queueNumber}</td>
+                    <td>${person.name}</td>
+                    <td>${person.phone}</td>
+                    <td>${person.priority}</td>
+                    <td><span class="status-badge status-${person.status}">${person.status.toUpperCase()}</span></td>
+                    <td>
+                        ${person.status !== 'completed' ? 
+                            `<button class="action-btn btn-complete" onclick="complete(${person.id})">✅ Done</button>` : ''}
+                        <button class="action-btn btn-remove" onclick="remove(${person.id})">❌ Remove</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            container.innerHTML = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Queue #</th>
+                            <th>Name</th>
+                            <th>Phone</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            `;
+        } catch (err) {
+            document.getElementById('queueContainer').innerHTML =
+                '<div class="empty-state">❌ Cannot connect to backend. Is Spring Boot running?</div>';
+        }
+    }
+
+    // ==============================
+    // PROCESS NEXT
+    // ==============================
+    async function processNext() {
+        try {
+            const res = await fetch(`${API}/process`, { method: 'POST' });
+            const data = await res.json();
+
+            if (res.ok) {
+                showToast(`✅ Now processing: ${data.name} (Queue #${data.queueNumber})`);
+                loadAll();
+            } else {
+                showToast(`⚠️ ${data.error}`);
+            }
+        } catch (err) {
+            showToast('❌ Error connecting to server');
+        }
+    }
+
+    // ==============================
+    // COMPLETE A PERSON
+    // ==============================
+    async function complete(id) {
+        try {
+            const res = await fetch(`${API}/complete/${id}`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok) {
+                showToast(`✅ Service completed for ${data.name}`);
+                loadAll();
+            }
+        } catch (err) {
+            showToast('❌ Error');
+        }
+    }
+
+    // ==============================
+    // REMOVE FROM QUEUE
+    // ==============================
+    async function remove(id) {
+        if (!confirm('Remove this person from queue?')) return;
+        try {
+            const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                showToast('🗑️ Removed from queue');
+                loadAll();
+            }
+        } catch (err) {
+            showToast('❌ Error');
+        }
+    }
+
+    // ==============================
+    // CLEAR ALL QUEUE
+    // ==============================
+    async function clearQueue() {
+        if (!confirm('Are you sure? This will clear the ENTIRE queue!')) return;
+        try {
+            const res = await fetch(`${API}/clear`, { method: 'DELETE' });
+            if (res.ok) {
+                showToast('🗑️ Queue cleared!');
+                loadAll();
+            }
+        } catch (err) {
+            showToast('❌ Error');
+        }
+    }
+
+    // ==============================
+    // TOAST NOTIFICATION
+    // ==============================
+    function showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 3000);
+    }
+</script>
+
+</body>
+</html>

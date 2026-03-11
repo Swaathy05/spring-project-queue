@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WaitLess - SmartQueue</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: white;
+            font-size: 2rem;
+            margin-bottom: 5px;
+            margin-top: 20px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: rgba(255,255,255,0.8);
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+        }
+
+        .card h2 {
+            color: #4a4a7f;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            margin-bottom: 12px;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #11998e, #38ef7d);
+            margin-top: 10px;
+        }
+
+        .result-box {
+            background: #f0f4ff;
+            border: 2px solid #667eea;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .queue-number {
+            font-size: 3rem;
+            font-weight: bold;
+            color: #667eea;
+            text-align: center;
+            display: block;
+        }
+
+        .queue-label {
+            text-align: center;
+            color: #666;
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .info-row:last-child { border-bottom: none; }
+        .info-label { color: #666; font-size: 0.9rem; }
+        .info-value { font-weight: bold; color: #333; }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+
+        .status-waiting   { background: #fff3cd; color: #856404; }
+        .status-processing { background: #cce5ff; color: #004085; }
+        .status-completed  { background: #d4edda; color: #155724; }
+
+        .message-box {
+            background: #e8f4fd;
+            border-left: 4px solid #667eea;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 12px;
+            color: #333;
+        }
+
+        .error-box {
+            background: #ffe0e0;
+            border: 2px solid #ff6b6b;
+            border-radius: 8px;
+            padding: 12px;
+            color: #c0392b;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .nav-link {
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        .nav-link a {
+            color: white;
+            text-decoration: none;
+            background: rgba(255,255,255,0.2);
+            padding: 8px 20px;
+            border-radius: 20px;
+        }
+
+        .save-id-tip {
+            background: #fff8e1;
+            border: 1px solid #ffc107;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 12px;
+            font-size: 0.85rem;
+            color: #5d4037;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🎫 WaitLess</h1>
+    <p class="subtitle">SmartQueue — Skip the physical line!</p>
+
+    <!-- SECTION 1: JOIN QUEUE -->
+    <div class="card">
+        <h2>➕ Join the Queue</h2>
+
+        <input type="text" id="joinName" placeholder="Your Full Name" />
+        <input type="tel" id="joinPhone" placeholder="Your Phone Number" />
+        <select id="joinPriority">
+            <option value="normal">Normal</option>
+            <option value="senior">Senior Citizen</option>
+            <option value="emergency">Emergency</option>
+        </select>
+        <button onclick="joinQueue()" id="joinBtn">Join Queue</button>
+
+        <!-- Success Result -->
+        <div class="result-box" id="joinResult">
+            <p class="queue-label">Your Queue Number</p>
+            <span class="queue-number" id="resultQueueNumber">-</span>
+            <br>
+            <div class="info-row">
+                <span class="info-label">Name</span>
+                <span class="info-value" id="resultName">-</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Your ID (save this!)</span>
+                <span class="info-value" id="resultId">-</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Status</span>
+                <span class="info-value"><span class="status-badge status-waiting">Waiting</span></span>
+            </div>
+            <div class="save-id-tip">
+                💡 <strong>Save your ID number!</strong> You need it to check your status later.
+            </div>
+        </div>
+
+        <div class="error-box" id="joinError"></div>
+    </div>
+
+    <!-- SECTION 2: CHECK STATUS -->
+    <div class="card">
+        <h2>🔍 Check My Status</h2>
+
+        <input type="number" id="checkId" placeholder="Enter your Queue ID (number you saved)" />
+        <button onclick="checkStatus()" class="btn-secondary" id="checkBtn">Check My Status</button>
+
+        <!-- Status Result -->
+        <div class="result-box" id="statusResult">
+            <div class="info-row">
+                <span class="info-label">Name</span>
+                <span class="info-value" id="statusName">-</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Queue Number</span>
+                <span class="info-value" id="statusQueueNum">-</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Status</span>
+                <span class="info-value" id="statusBadge">-</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">People Ahead</span>
+                <span class="info-value" id="statusAhead">-</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Estimated Wait</span>
+                <span class="info-value" id="statusWait">-</span>
+            </div>
+            <div class="message-box" id="statusMessage">-</div>
+        </div>
+
+        <div class="error-box" id="checkError"></div>
+    </div>
+
+    <div class="nav-link">
+        <a href="admin.html">🔐 Admin Dashboard →</a>
+    </div>
+</div>
+
+<script>
+    const API = '/api/queue';
+
+    // ==============================
+    // JOIN QUEUE
+    // ==============================
+    async function joinQueue() {
+        const name = document.getElementById('joinName').value.trim();
+        const phone = document.getElementById('joinPhone').value.trim();
+        const priority = document.getElementById('joinPriority').value;
+
+        // Simple validation
+        if (!name) { showError('joinError', 'Please enter your name!'); return; }
+        if (!phone) { showError('joinError', 'Please enter your phone!'); return; }
+
+        hideError('joinError');
+        document.getElementById('joinBtn').disabled = true;
+        document.getElementById('joinBtn').textContent = 'Joining...';
+
+        try {
+            // Send POST request to backend
+            const response = await fetch(`${API}/join`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, phone, priority })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                // Show success result
+                document.getElementById('resultQueueNumber').textContent = data.queueNumber;
+                document.getElementById('resultName').textContent = data.name;
+                document.getElementById('resultId').textContent = data.id;
+                document.getElementById('joinResult').style.display = 'block';
+
+                // Clear form
+                document.getElementById('joinName').value = '';
+                document.getElementById('joinPhone').value = '';
+            } else {
+                showError('joinError', data.error || 'Failed to join queue');
+            }
+        } catch (err) {
+            showError('joinError', 'Cannot connect to server. Is the backend running?');
+        }
+
+        document.getElementById('joinBtn').disabled = false;
+        document.getElementById('joinBtn').textContent = 'Join Queue';
+    }
+
+    // ==============================
+    // CHECK STATUS
+    // ==============================
+    async function checkStatus() {
+        const id = document.getElementById('checkId').value.trim();
+
+        if (!id) { showError('checkError', 'Please enter your Queue ID!'); return; }
+
+        hideError('checkError');
+        document.getElementById('checkBtn').textContent = 'Checking...';
+
+        try {
+            // Send GET request to backend
+            const response = await fetch(`${API}/status/${id}`);
+            const data = await response.json();
+
+            if (response.ok) {
+                document.getElementById('statusName').textContent = data.name;
+                document.getElementById('statusQueueNum').textContent = '#' + data.queueNumber;
+                document.getElementById('statusAhead').textContent = data.peopleAhead + ' people';
+                document.getElementById('statusWait').textContent = data.estimatedWaitMinutes + ' minutes';
+                document.getElementById('statusMessage').textContent = data.message;
+
+                // Color the status badge
+                const badge = `<span class="status-badge status-${data.status}">${data.status.toUpperCase()}</span>`;
+                document.getElementById('statusBadge').innerHTML = badge;
+
+                document.getElementById('statusResult').style.display = 'block';
+            } else {
+                showError('checkError', data.error || 'ID not found. Check your ID again.');
+            }
+        } catch (err) {
+            showError('checkError', 'Cannot connect to server. Is the backend running?');
+        }
+
+        document.getElementById('checkBtn').textContent = 'Check My Status';
+    }
+
+    // ==============================
+    // HELPERS
+    // ==============================
+    function showError(id, message) {
+        const el = document.getElementById(id);
+        el.textContent = '⚠️ ' + message;
+        el.style.display = 'block';
+    }
+
+    function hideError(id) {
+        document.getElementById(id).style.display = 'none';
+    }
+</script>
+
+</body>
+</html>
